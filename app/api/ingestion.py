@@ -126,7 +126,7 @@ async def _run_alert_evaluation(
     from sqlalchemy import select
 
     from app.bot.setup import get_bot
-    from app.models.alert import AlertCondition
+    from app.models.alert import AlertCondition, format_alert_filter
     from app.models.project import Project
     from app.services.alerts import record_delivery
 
@@ -134,7 +134,9 @@ async def _run_alert_evaluation(
     try:
         factory = get_session_factory()
         async with factory() as session, session.begin():
-            fired = await evaluate_alerts(session, project_id=project_id, event_name=event_name)
+            fired = await evaluate_alerts(
+                session, project_id=project_id, event_name=event_name, properties=properties
+            )
             if not fired:
                 return
 
@@ -165,6 +167,12 @@ async def _run_alert_evaluation(
             safe_event = html.escape(event_name)
             safe_project = html.escape(project.name)
             for alert in fired:
+                # Name a positive filter ("seller=x") so its pings are told
+                # apart from the same event's other alerts; a negated filter
+                # is the catch-all and keeps the plain title.
+                safe_event = html.escape(event_name)
+                if alert.filter_property and not alert.filter_negate:
+                    safe_event += f" [{html.escape(format_alert_filter(alert))}]"
                 if alert.condition == AlertCondition.every:
                     msg = f"🔔 Event <b>{safe_event}</b> received on <b>{safe_project}</b>"
                 elif alert.condition == AlertCondition.every_n:

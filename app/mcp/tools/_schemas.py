@@ -304,6 +304,10 @@ class AlertInfo(BaseModel):
     event_name: str
     condition: str = Field(..., description="One of 'every', 'every_n', 'threshold'.")
     threshold_n: int | None = None
+    property_filter: str | None = Field(
+        None,
+        description="Property filter as 'key=value' or 'key!=value'; null means every event counts.",
+    )
     counter: int
     is_active: bool
     muted_until: str | None = None

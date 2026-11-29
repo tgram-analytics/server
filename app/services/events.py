@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.alert import Alert, AlertCondition
+from app.models.alert import Alert, AlertCondition, alert_filter_matches
 from app.models.event import REAL_EVENTS, Event
 
 
@@ -65,8 +65,12 @@ async def evaluate_alerts(
     *,
     project_id: uuid.UUID,
     event_name: str,
+    properties: dict[str, Any] | None = None,
 ) -> list[Alert]:
     """Evaluate all active alerts for *project_id* + *event_name*.
+
+    Alerts with a property filter skip events whose *properties* do not
+    match it (see :func:`app.models.alert.alert_filter_matches`).
 
     Mutates alert counters in-place and flushes; the caller must commit.
     Returns the list of alerts that fired (for logging / notification).
@@ -85,6 +89,9 @@ async def evaluate_alerts(
     fired: list[Alert] = []
 
     for alert in alerts:
+        if not alert_filter_matches(alert, properties):
+            continue
+
         if alert.condition == AlertCondition.every:
             fired.append(alert)
 
@@ -96,7 +103,7 @@ async def evaluate_alerts(
 
         elif alert.condition == AlertCondition.threshold:
             today_start = datetime.combine(now.date(), datetime.min.time()).replace(tzinfo=UTC)
-            count_result = await session.execute(
+            count_query = (
                 select(func.count())
                 .select_from(Event)
                 .where(
@@ -106,6 +113,15 @@ async def evaluate_alerts(
                     REAL_EVENTS,
                 )
             )
+            if alert.filter_property:
+                prop = Event.properties[alert.filter_property].astext
+                if alert.filter_negate:
+                    count_query = count_query.where(
+                        sa.or_(prop.is_(None), prop != (alert.filter_value or ""))
+                    )
+                else:
+                    count_query = count_query.where(prop == (alert.filter_value or ""))
+            count_result = await session.execute(count_query)
             today_count = count_result.scalar_one()
             # counter == 0 means the alert has not yet fired today
             if alert.threshold_n and today_count >= alert.threshold_n and alert.counter == 0:

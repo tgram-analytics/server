@@ -39,7 +39,7 @@ from app.mcp.tools._schemas import (
     ListAlertsResult,
 )
 from app.mcp.tools._session import open_session
-from app.models.alert import AlertCondition
+from app.models.alert import AlertCondition, format_alert_filter, parse_property_filter
 
 logger = logging.getLogger("app.mcp.tools")
 
@@ -93,6 +93,7 @@ def _alert_to_info(alert: Any) -> AlertInfo:
         event_name=alert.event_name,
         condition=str(getattr(alert.condition, "value", alert.condition)),
         threshold_n=alert.threshold_n,
+        property_filter=format_alert_filter(alert) or None,
         counter=alert.counter,
         is_active=alert.is_active,
         muted_until=_iso(alert.muted_until),
@@ -194,6 +195,7 @@ def register_alert_tools(mcp: FastMCP) -> None:
         event_name: str,
         condition: str,
         threshold_n: int | None = None,
+        property_filter: str | None = None,
     ) -> list[TextContent] | AlertInfo:
         """Create an alert on *project_id*. The user gets a Telegram message when it fires.
 
@@ -203,6 +205,13 @@ def register_alert_tools(mcp: FastMCP) -> None:
         Prefer ``every_n`` or ``threshold`` for high-volume events such as
         ``pageview``. Any ``event_name`` is accepted; call ``list_event_names``
         first to match an existing event.
+
+        ``property_filter`` (optional) limits the alert to events whose
+        property matches: ``key=value`` counts only events where
+        ``properties[key]`` equals ``value``; ``key!=value`` counts every
+        event except those (events without the key also count). Values are
+        compared as text. Example: two alerts on ``sale``, one ``every`` with
+        ``seller!=big_shop`` and one ``every_n`` (N=5) with ``seller=big_shop``.
         """
         token = get_access_token()
         if token is None or not isinstance(token, MCPAccessToken):
@@ -233,6 +242,17 @@ def register_alert_tools(mcp: FastMCP) -> None:
         if body.condition is AlertCondition.every and body.threshold_n is not None:
             return _error("invalid alert: threshold_n must be omitted when condition is 'every'")
 
+        filter_property: str | None = None
+        filter_value: str | None = None
+        filter_negate = False
+        if property_filter is not None and property_filter.strip():
+            try:
+                filter_property, filter_value, filter_negate = parse_property_filter(
+                    property_filter
+                )
+            except ValueError as exc:
+                return _error(f"invalid alert: {exc}")
+
         async with open_session() as session:
             try:
                 await assert_project_owned_by(session, pid, owner_user_id)
@@ -244,6 +264,9 @@ def register_alert_tools(mcp: FastMCP) -> None:
                 event_name=body.event_name,
                 condition=body.condition,
                 threshold_n=body.threshold_n,
+                filter_property=filter_property,
+                filter_value=filter_value,
+                filter_negate=filter_negate,
             )
             await session.commit()
 
