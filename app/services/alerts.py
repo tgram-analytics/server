@@ -21,17 +21,26 @@ async def create_alert(
     event_name: str,
     condition: AlertCondition,
     threshold_n: int | None = None,
+    filter_property: str | None = None,
+    filter_value: str | None = None,
+    filter_negate: bool = False,
 ) -> Alert:
     """Create an alert for a project.
 
     For ``every_n`` and ``threshold`` conditions, ``threshold_n`` is required.
     For ``every``, it should be None.
+    ``filter_property`` / ``filter_value`` / ``filter_negate`` restrict the
+    alert to events whose property equals (or, negated, does not equal) the
+    value. Leave ``filter_property`` None for no filter.
     """
     alert = Alert(
         project_id=project_id,
         event_name=event_name,
         condition=condition,
         threshold_n=threshold_n,
+        filter_property=filter_property or None,
+        filter_value=filter_value if filter_property else None,
+        filter_negate=bool(filter_property) and filter_negate,
     )
     session.add(alert)
     await session.flush()

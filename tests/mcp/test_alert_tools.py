@@ -36,6 +36,9 @@ def _alert_obj(
         event_name=event_name,
         condition=condition,
         threshold_n=threshold_n,
+        filter_property=None,
+        filter_value=None,
+        filter_negate=False,
         counter=0,
         is_active=is_active,
         muted_until=None,
@@ -143,6 +146,7 @@ async def test_list_alerts_happy_path(
             "event_name": "purchase",
             "condition": "every_n",
             "threshold_n": 5,
+            "property_filter": None,
             "counter": 0,
             "is_active": True,
             "muted_until": None,
@@ -367,6 +371,7 @@ async def test_create_alert_happy_path(
     assert kwargs["event_name"] == "signup"
     assert kwargs["condition"] == AlertCondition.every_n
     assert kwargs["threshold_n"] == 10
+    assert kwargs["filter_property"] is None
     mock_session.commit.assert_awaited_once()
 
 
@@ -671,3 +676,60 @@ async def test_delete_alert_service_false_skips_audit(
     assert _is_error(result)
     audit.assert_not_awaited()
     mock_session.commit.assert_not_awaited()
+
+
+async def test_create_alert_with_property_filter(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+    mock_session,
+):
+    aid = uuid.uuid4()
+    obj = _alert_obj(aid, project_a_id, event_name="sale", condition=AlertCondition.every)
+    obj.filter_property, obj.filter_value, obj.filter_negate = "seller", "big", True
+    svc = AsyncMock(return_value=obj)
+    monkeypatch.setattr("app.services.alerts.create_alert", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "create_alert",
+            project_id=str(project_a_id),
+            event_name="sale",
+            condition="every",
+            property_filter="seller!=big",
+        )
+    assert result["property_filter"] == "seller!=big"
+    kwargs = svc.await_args.kwargs
+    assert kwargs["filter_property"] == "seller"
+    assert kwargs["filter_value"] == "big"
+    assert kwargs["filter_negate"] is True
+
+
+async def test_create_alert_rejects_bad_property_filter(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+):
+    svc = AsyncMock()
+    monkeypatch.setattr("app.services.alerts.create_alert", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "create_alert",
+            project_id=str(project_a_id),
+            event_name="sale",
+            condition="every",
+            property_filter="no-operator",
+        )
+    assert "property_filter" in str(result)
+    svc.assert_not_awaited()

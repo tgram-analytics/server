@@ -3,6 +3,7 @@
 import uuid
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.orm import Mapped, mapped_column
@@ -42,6 +43,17 @@ class Alert(Base):
         nullable=False,
         server_default=sa.text("0"),
     )
+    # Optional property filter: when ``filter_property`` is set, only events
+    # whose ``properties[filter_property]`` equals ``filter_value`` count
+    # toward this alert (``filter_negate`` flips it to "does not equal").
+    filter_property: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    filter_value: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
+    filter_negate: Mapped[bool] = mapped_column(
+        sa.Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa.false(),
+    )
     is_active: Mapped[bool] = mapped_column(
         sa.Boolean,
         nullable=False,
@@ -56,3 +68,48 @@ class Alert(Base):
         server_default=sa.text("now()"),
         nullable=False,
     )
+
+
+def _prop_as_text(value: Any) -> str:
+    """Render a property value the way a filter compares it (as text)."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def alert_filter_matches(alert: Alert, properties: dict[str, Any] | None) -> bool:
+    """Return True if *properties* pass the alert's property filter.
+
+    An alert with no ``filter_property`` matches every event. Otherwise the
+    event matches when ``properties[filter_property]`` (compared as text)
+    equals ``filter_value``; ``filter_negate`` inverts that, so an event that
+    lacks the property matches a negated filter.
+    """
+    if not alert.filter_property:
+        return True
+    props = properties or {}
+    present = alert.filter_property in props and props[alert.filter_property] is not None
+    equal = present and _prop_as_text(props[alert.filter_property]) == (alert.filter_value or "")
+    return not equal if alert.filter_negate else equal
+
+
+def format_alert_filter(alert: Alert) -> str:
+    """Human-readable ``key=value`` / ``key!=value``, or ``""`` when unfiltered."""
+    if not alert.filter_property:
+        return ""
+    op = "!=" if alert.filter_negate else "="
+    return f"{alert.filter_property}{op}{alert.filter_value or ''}"
+
+
+def parse_property_filter(spec: str) -> tuple[str, str, bool]:
+    """Parse ``key=value`` or ``key!=value`` into ``(key, value, negate)``.
+
+    Raises ``ValueError`` on an empty key or a spec with no ``=``.
+    """
+    negate = "!=" in spec
+    key, sep, value = spec.partition("!=" if negate else "=")
+    key = key.strip()
+    value = value.strip()
+    if not sep or not key:
+        raise ValueError("property_filter must look like 'key=value' or 'key!=value'")
+    return key, value, negate

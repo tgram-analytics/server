@@ -21,7 +21,7 @@ from telegram.ext import ContextTypes
 from app.bot.auth import requires_user
 from app.bot.states import BotStateService
 from app.core.database import get_session_factory
-from app.models.alert import Alert, AlertCondition
+from app.models.alert import Alert, AlertCondition, format_alert_filter
 from app.models.user import User
 from app.services.alerts import (
     create_alert,
@@ -96,12 +96,14 @@ def _edit_condition_keyboard(alert_id: str, project_id: str) -> InlineKeyboardMa
 def _format_alert_label(alert: Alert) -> str:
     """Format an alert for display in the list."""
     status = "✅" if alert.is_active else "⏸️"
+    flt = format_alert_filter(alert)
+    name = f"{alert.event_name} [{flt}]" if flt else alert.event_name
     if alert.condition == AlertCondition.every:
-        return f"{status} {alert.event_name} (every)"
+        return f"{status} {name} (every)"
     elif alert.condition == AlertCondition.every_n:
-        return f"{status} {alert.event_name} (every {alert.threshold_n})"
+        return f"{status} {name} (every {alert.threshold_n})"
     else:  # threshold
-        return f"{status} {alert.event_name} (>{alert.threshold_n}/day)"
+        return f"{status} {name} (>{alert.threshold_n}/day)"
 
 
 async def show_alerts_menu(
