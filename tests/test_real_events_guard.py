@@ -47,9 +47,13 @@ def find_violations(source: str, filename: str = "<src>") -> list[str]:
             if MARKER in window:
                 continue
             out.append(f"{filename}:{node.lineno}: .where() on Event without REAL_EVENTS")
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if _FROM_EVENTS.search(node.value) and "NOT is_test" not in node.value:
-                out.append(f"{filename}:{node.lineno}: raw SQL on events without NOT is_test")
+        elif (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and _FROM_EVENTS.search(node.value)
+            and "NOT is_test" not in node.value
+        ):
+            out.append(f"{filename}:{node.lineno}: raw SQL on events without NOT is_test")
     return out
 
 

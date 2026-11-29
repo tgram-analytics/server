@@ -103,6 +103,13 @@ async def evaluate_alerts(
 
         elif alert.condition == AlertCondition.threshold:
             today_start = datetime.combine(now.date(), datetime.min.time()).replace(tzinfo=UTC)
+            filter_clauses: list[sa.ColumnElement[bool]] = []
+            if alert.filter_property:
+                prop = Event.properties[alert.filter_property].astext
+                value = alert.filter_value or ""
+                filter_clauses.append(
+                    sa.or_(prop.is_(None), prop != value) if alert.filter_negate else prop == value
+                )
             count_query = (
                 select(func.count())
                 .select_from(Event)
@@ -111,16 +118,9 @@ async def evaluate_alerts(
                     Event.event_name == event_name,
                     Event.received_at >= today_start,
                     REAL_EVENTS,
+                    *filter_clauses,
                 )
             )
-            if alert.filter_property:
-                prop = Event.properties[alert.filter_property].astext
-                if alert.filter_negate:
-                    count_query = count_query.where(
-                        sa.or_(prop.is_(None), prop != (alert.filter_value or ""))
-                    )
-                else:
-                    count_query = count_query.where(prop == (alert.filter_value or ""))
             count_result = await session.execute(count_query)
             today_count = count_result.scalar_one()
             # counter == 0 means the alert has not yet fired today
