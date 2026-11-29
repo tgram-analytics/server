@@ -256,8 +256,8 @@ def register_alert_tools(mcp: FastMCP) -> None:
 
             if _is_pii_key(filter_property):
                 return _error(
-                    f"invalid alert: property {filter_property!r} is removed from events "
-                    "for privacy, so a filter on it can never match"
+                    f"invalid alert: property {filter_property!r} is dropped by privacy scrubbing, "
+                    "so a filter on it can never match"
                 )
 
         async with open_session() as session:
