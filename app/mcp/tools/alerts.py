@@ -252,6 +252,13 @@ def register_alert_tools(mcp: FastMCP) -> None:
                 )
             except ValueError as exc:
                 return _error(f"invalid alert: {exc}")
+            from app.core.privacy import _is_pii_key
+
+            if _is_pii_key(filter_property):
+                return _error(
+                    f"invalid alert: property {filter_property!r} is removed from events "
+                    "for privacy, so a filter on it can never match"
+                )
 
         async with open_session() as session:
             try:

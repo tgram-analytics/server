@@ -1,5 +1,6 @@
 """SQLAlchemy ORM model for the alerts table."""
 
+import json
 import uuid
 from datetime import datetime
 from enum import StrEnum
@@ -71,9 +72,11 @@ class Alert(Base):
 
 
 def _prop_as_text(value: Any) -> str:
-    """Render a property value the way a filter compares it (as text)."""
+    """Render a property value as text, the same way Postgres ``->>`` does."""
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False)
     return str(value)
 
 
@@ -101,15 +104,27 @@ def format_alert_filter(alert: Alert) -> str:
     return f"{alert.filter_property}{op}{alert.filter_value or ''}"
 
 
+MAX_FILTER_KEY_LEN = 100
+MAX_FILTER_VALUE_LEN = 200
+
+
 def parse_property_filter(spec: str) -> tuple[str, str, bool]:
     """Parse ``key=value`` or ``key!=value`` into ``(key, value, negate)``.
 
-    Raises ``ValueError`` on an empty key or a spec with no ``=``.
+    Splits on the first ``=``; a ``!`` right before it means "not equal".
+    The key is stripped, the value is kept as given. Raises ``ValueError``
+    on an empty or too-long key, a too-long value, or a spec with no ``=``.
     """
-    negate = "!=" in spec
-    key, sep, value = spec.partition("!=" if negate else "=")
+    key, sep, value = spec.partition("=")
+    negate = key.endswith("!")
+    if negate:
+        key = key[:-1]
     key = key.strip()
-    value = value.strip()
     if not sep or not key:
         raise ValueError("property_filter must look like 'key=value' or 'key!=value'")
+    if len(key) > MAX_FILTER_KEY_LEN or len(value) > MAX_FILTER_VALUE_LEN:
+        raise ValueError(
+            f"property_filter key must be <= {MAX_FILTER_KEY_LEN} chars "
+            f"and value <= {MAX_FILTER_VALUE_LEN} chars"
+        )
     return key, value, negate

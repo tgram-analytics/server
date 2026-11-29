@@ -52,6 +52,7 @@ def test_neq_filter_matches_missing_key():
 def test_values_compare_as_text():
     assert alert_filter_matches(_alert("n", "5"), {"n": 5})
     assert alert_filter_matches(_alert("ok", "true"), {"ok": True})
+    assert alert_filter_matches(_alert("d", '{"a": 1}'), {"d": {"a": 1}})
 
 
 @pytest.mark.parametrize(
@@ -59,7 +60,9 @@ def test_values_compare_as_text():
     [
         ("seller=big", ("seller", "big", False)),
         ("seller!=big", ("seller", "big", True)),
-        (" seller = big ", ("seller", "big", False)),
+        (" seller =big", ("seller", "big", False)),
+        ("note=wow!=great", ("note", "wow!=great", False)),
+        ("note!=a=b", ("note", "a=b", True)),
         ("seller=", ("seller", "", False)),
         ("url=https://a.b/?x=1", ("url", "https://a.b/?x=1", False)),
     ],
@@ -68,7 +71,9 @@ def test_parse_property_filter(spec, expected):
     assert parse_property_filter(spec) == expected
 
 
-@pytest.mark.parametrize("spec", ["seller", "=big", "!=big", ""])
+@pytest.mark.parametrize(
+    "spec", ["seller", "=big", "!=big", "", "k" * 101 + "=v", "k=" + "v" * 201]
+)
 def test_parse_property_filter_rejects(spec):
     with pytest.raises(ValueError):
         parse_property_filter(spec)

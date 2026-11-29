@@ -183,7 +183,9 @@ async def alerts_command(
                 desc = f"every {alert.threshold_n} occurrences"
             else:
                 desc = f">{alert.threshold_n}/day"
-            lines.append(f"  • {html.escape(alert.event_name)} ({desc})")
+            flt = format_alert_filter(alert)
+            flt_txt = f" [{html.escape(flt)}]" if flt else ""
+            lines.append(f"  • {html.escape(alert.event_name)}{flt_txt} ({desc})")
         lines.append("")
 
     total = sum(len(v) for v in by_project.values())

@@ -733,3 +733,28 @@ async def test_create_alert_rejects_bad_property_filter(
         )
     assert "property_filter" in str(result)
     svc.assert_not_awaited()
+
+
+async def test_create_alert_rejects_filter_on_scrubbed_key(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+):
+    svc = AsyncMock()
+    monkeypatch.setattr("app.services.alerts.create_alert", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "create_alert",
+            project_id=str(project_a_id),
+            event_name="sale",
+            condition="every",
+            property_filter="user_email=a@b.c",
+        )
+    assert "privacy" in str(result)
+    svc.assert_not_awaited()
