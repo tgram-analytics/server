@@ -341,3 +341,46 @@ async def test_crawler_with_bad_key_is_still_rejected(api_client):
         headers={"User-Agent": _GOOGLEBOT_SMARTPHONE_UA},
     )
     assert resp.status_code == 400
+
+
+async def test_track_behind_cloudflare_hashes_cf_connecting_ip(api_client, db_session):
+    """Behind a Cloudflare edge, two clients on the same edge get two hashes.
+
+    The peer seen by the app is the edge address. visitor_hash must come
+    from CF-Connecting-IP, not from the edge, or every visitor routed
+    through one edge collapses into one hash.
+    """
+    data = await _create_project(api_client, name="privacy-cf.com")
+    project_id = uuid.UUID(data["id"])
+
+    # Make every request in this test arrive from a Cloudflare edge address.
+    api_client._transport.client = ("172.70.1.2", 443)  # type: ignore[attr-defined]
+
+    for client_ip in ("203.0.113.10", "198.51.100.20", "203.0.113.10"):
+        resp = await api_client.post(
+            "/api/v1/track",
+            json={
+                "api_key": data["api_key"],
+                "event_name": "cf_probe",
+                "session_id": str(uuid.uuid4()),
+            },
+            headers={"User-Agent": _CHROME_DESKTOP_UA, "CF-Connecting-IP": client_ip},
+        )
+        assert resp.status_code == 202, resp.text
+
+    await db_session.invalidate()
+
+    rows = (
+        (
+            await db_session.execute(
+                select(Event)
+                .where(Event.project_id == project_id, Event.event_name == "cf_probe")
+                .order_by(Event.timestamp)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    hashes = [ev.visitor_hash for ev in rows]
+    assert len(hashes) == 3
+    assert len(set(hashes)) == 2
