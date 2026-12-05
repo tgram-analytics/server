@@ -43,6 +43,8 @@ EXPOSE 8000
 
 # Apply pending Alembic migrations with retries, then start the server.
 # This avoids crash loops when DNS/network for the DB is not ready yet.
-# --no-access-log: access lines carry the client IP (real, via --proxy-headers);
-# errors and app logs still go to stdout.
-CMD ["sh", "-c", "attempt=1; max_attempts=30; until alembic upgrade head; do if [ \"$attempt\" -ge \"$max_attempts\" ]; then echo 'Database migration failed after retries.'; exit 1; fi; echo \"Migration attempt $attempt/$max_attempts failed, retrying in 2s...\"; attempt=$((attempt+1)); sleep 2; done; exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' --no-access-log"]
+# --no-access-log and --ws none: access lines and WebSocket handshake lines
+# carry the client IP (real, via --proxy-headers). The app has no WebSocket
+# routes.
+# Errors and app logs still go to stdout.
+CMD ["sh", "-c", "attempt=1; max_attempts=30; until alembic upgrade head; do if [ \"$attempt\" -ge \"$max_attempts\" ]; then echo 'Database migration failed after retries.'; exit 1; fi; echo \"Migration attempt $attempt/$max_attempts failed, retrying in 2s...\"; attempt=$((attempt+1)); sleep 2; done; exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' --no-access-log --ws none"]
