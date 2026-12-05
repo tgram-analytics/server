@@ -491,6 +491,12 @@ docker compose up -d
 
 Point your reverse proxy (Nginx/Caddy) at port `8000`.
 
+If the server sits behind Cloudflare, the client IP used for the visitor
+hash and per-IP rate limits is read from `CF-Connecting-IP`. That header is
+trusted only when the request comes from a Cloudflare address, so your
+reverse proxy must set `X-Forwarded-For` itself and not pass through a
+client-sent value.
+
 ### Heatmap screenshots (optional)
 
 Tap heatmaps are drawn over a screenshot of the page. The screenshot comes

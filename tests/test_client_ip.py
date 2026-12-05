@@ -41,6 +41,20 @@ def test_ipv6_client_behind_cloudflare() -> None:
     assert get_client_ip(req) == "2001:db8::1"
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("::ffff:203.0.113.10", "203.0.113.10"),
+        ("2001:0db8:0000:0000:0000:0000:0000:0001", "2001:db8::1"),
+        (" 203.0.113.10 ", "203.0.113.10"),
+    ],
+)
+def test_cf_connecting_ip_is_normalised(value: str, expected: str) -> None:
+    """One client must always produce one string, so its visitor hash is stable."""
+    req = _request(CF_EDGE_V4, {"CF-Connecting-IP": value})
+    assert get_client_ip(req) == expected
+
+
 def test_non_cloudflare_peer_ignores_forged_header() -> None:
     req = _request(CLIENT_B, {"CF-Connecting-IP": CLIENT_A})
     assert get_client_ip(req) == CLIENT_B

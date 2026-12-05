@@ -9,6 +9,9 @@ Cloudflare sends the client address in ``CF-Connecting-IP``. That header is
 only trusted when the address uvicorn resolved is inside Cloudflare's
 published ranges. A request that reaches the origin directly arrives with a
 non-Cloudflare peer, so a forged ``CF-Connecting-IP`` on it is ignored.
+This check is only as strong as the proxy in front of uvicorn: it relies on
+that proxy to overwrite ``X-Forwarded-For`` instead of passing through a
+value the client sent.
 
 The returned value is used for hashing and rate limiting only. It is never
 logged or stored.
