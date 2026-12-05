@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import get_client_ip
 from app.core.config import Settings, get_settings
 from app.core.database import get_session, get_session_factory
 from app.core.privacy import hash_visitor, parse_user_agent, scrub_properties
@@ -348,7 +349,7 @@ async def track(
     # Privacy: derive visitor_hash and parsed-UA fields here; raw IP/UA never
     # leave this function. client_ip is also the key for the pre-auth per-IP
     # throttle inside _resolve_project.
-    client_ip = request.client.host if request.client else ""
+    client_ip = get_client_ip(request)
     project = await _resolve_project(
         body.api_key, origin, session, settings.rate_limit_per_second, client_ip
     )
@@ -405,7 +406,7 @@ async def pageview(
     # Privacy: derive visitor_hash and parsed-UA fields here; raw IP/UA never
     # leave this function. client_ip is also the key for the pre-auth per-IP
     # throttle inside _resolve_project.
-    client_ip = request.client.host if request.client else ""
+    client_ip = get_client_ip(request)
     project = await _resolve_project(
         body.api_key, origin, session, settings.rate_limit_per_second, client_ip
     )
@@ -461,7 +462,7 @@ async def taps(
     stored, no visitor hash is computed, and no alert is evaluated.
     """
     origin = request.headers.get("origin")
-    client_ip = request.client.host if request.client else ""
+    client_ip = get_client_ip(request)
     project = await _resolve_project(
         body.api_key, origin, session, settings.rate_limit_per_second, client_ip
     )
