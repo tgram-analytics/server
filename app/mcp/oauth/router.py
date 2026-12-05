@@ -26,6 +26,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import get_client_ip
 from app.mcp.oauth import service as svc
 from app.mcp.oauth.csrf import issue_csrf, verify_csrf
 from app.mcp.oauth.notify import notify_token_issued
@@ -49,7 +50,7 @@ class DCRRegisterResponse(BaseModel):
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return get_client_ip(request, default="unknown")
 
 
 def _open_session() -> AsyncSession:
