@@ -26,6 +26,12 @@ _CONNECT_HINT = (
     '--header "Authorization: Bearer {token}"</code>'
 )
 
+_USAGE = (
+    "Usage:\n"
+    "<code>/mcp_token</code> — list your tokens\n"
+    "<code>/mcp_token new [label]</code> — create a token"
+)
+
 
 @requires_user
 async def mcp_token_command(
@@ -37,7 +43,13 @@ async def mcp_token_command(
 ) -> None:
     assert update.message is not None
     args = ctx.args or []
-    if args and args[0] == "new":
+    # Match the subcommand case-insensitively: phone keyboards often
+    # auto-capitalise the first word ("New").
+    sub = args[0].lower() if args else None
+    if sub is not None and sub != "new":
+        await update.message.reply_html(_USAGE)
+        return
+    if sub == "new":
         label = " ".join(args[1:]) or "default"
         raw, _ = await svc.create_token(session, user_id=user.id, label=label)
         from app.core.config import get_settings
@@ -75,6 +87,7 @@ async def mcp_token_command(
         buttons.append(
             [InlineKeyboardButton(f"🗑 Revoke “{r.label}”", callback_data=f"mcptok:revoke:{r.id}")]
         )
+    lines.append("\nCreate another with <code>/mcp_token new [label]</code>.")
     await update.message.reply_html("\n".join(lines), reply_markup=InlineKeyboardMarkup(buttons))
 
 

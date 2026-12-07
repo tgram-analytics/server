@@ -91,3 +91,50 @@ async def test_mcp_token_revoke_via_callback(session_factory, singleton_user):
     async with session_factory() as session:
         assert await svc.lookup_active_token(session, raw) is None
     assert isinstance(token_id, uuid.UUID)
+
+
+@pytest.mark.asyncio
+async def test_mcp_token_new_is_case_insensitive(session_factory, singleton_user):
+    # Phone keyboards auto-capitalise the first word.
+    update, ctx = _make_command(["New", "claude2"])
+    await mcp_token_command(update, ctx)
+
+    reply = update.message.reply_html.call_args[0][0]
+    assert "MCP token created" in reply
+
+    async with session_factory() as session:
+        rows = await svc.list_tokens(session, user_id=singleton_user.id)
+    assert [r.label for r in rows] == ["claude2"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_token_unknown_subcommand_shows_usage(session_factory, singleton_user):
+    async with session_factory() as session:
+        await svc.create_token(session, user_id=singleton_user.id, label="existing")
+        await session.commit()
+
+    update, ctx = _make_command(["create", "claude2"])
+    await mcp_token_command(update, ctx)
+
+    reply = update.message.reply_html.call_args[0][0]
+    assert "Usage" in reply
+    assert "/mcp_token new" in reply
+    assert "existing" not in reply  # not the token list
+
+    async with session_factory() as session:
+        rows = await svc.list_tokens(session, user_id=singleton_user.id)
+    assert [r.label for r in rows] == ["existing"]  # nothing created
+
+
+@pytest.mark.asyncio
+async def test_mcp_token_list_shows_create_hint(session_factory, singleton_user):
+    async with session_factory() as session:
+        await svc.create_token(session, user_id=singleton_user.id, label="existing")
+        await session.commit()
+
+    update, ctx = _make_command([])
+    await mcp_token_command(update, ctx)
+
+    reply = update.message.reply_html.call_args[0][0]
+    assert "existing" in reply
+    assert "/mcp_token new" in reply
