@@ -116,6 +116,7 @@ async def test_mcp_token_unknown_subcommand_shows_usage(session_factory, singlet
     update, ctx = _make_command(["create", "claude2"])
     await mcp_token_command(update, ctx)
 
+    update.message.reply_html.assert_called_once()
     reply = update.message.reply_html.call_args[0][0]
     assert "Usage" in reply
     assert "/mcp_token new" in reply
@@ -138,3 +139,24 @@ async def test_mcp_token_list_shows_create_hint(session_factory, singleton_user)
     reply = update.message.reply_html.call_args[0][0]
     assert "existing" in reply
     assert "/mcp_token new" in reply
+
+
+@pytest.mark.asyncio
+async def test_mcp_token_uppercase_new_without_label_uses_default(session_factory, singleton_user):
+    update, ctx = _make_command(["NEW"])
+    await mcp_token_command(update, ctx)
+
+    async with session_factory() as session:
+        rows = await svc.list_tokens(session, user_id=singleton_user.id)
+    assert [r.label for r in rows] == ["default"]
+
+
+@pytest.mark.asyncio
+async def test_mcp_token_args_none_shows_list_not_usage(session_factory, singleton_user):
+    update, ctx = _make_command([])
+    ctx.args = None
+    await mcp_token_command(update, ctx)
+
+    reply = update.message.reply_html.call_args[0][0]
+    assert "No MCP tokens" in reply
+    assert "Usage" not in reply

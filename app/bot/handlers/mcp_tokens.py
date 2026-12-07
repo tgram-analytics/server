@@ -46,9 +46,6 @@ async def mcp_token_command(
     # Match the subcommand case-insensitively: phone keyboards often
     # auto-capitalise the first word ("New").
     sub = args[0].lower() if args else None
-    if sub is not None and sub != "new":
-        await update.message.reply_html(_USAGE)
-        return
     if sub == "new":
         label = " ".join(args[1:]) or "default"
         raw, _ = await svc.create_token(session, user_id=user.id, label=label)
@@ -64,6 +61,10 @@ async def mcp_token_command(
         )
         sent = await update.message.reply_html(text, reply_markup=with_hide_button(None))
         schedule_redaction(ctx.bot, sent.chat_id, sent.message_id, text)
+        return
+
+    if sub is not None:
+        await update.message.reply_html(_USAGE)
         return
 
     rows = await svc.list_tokens(session, user_id=user.id)
