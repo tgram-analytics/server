@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.models.alert import render_message_template, validate_message_template
+from app.models.alert import cap_message, render_message_template, validate_message_template
 
 TEMPLATE = (
     "photographer: {photographer}\n\n"
@@ -81,3 +81,21 @@ def test_validate_rejects(bad):
 
 def test_validate_accepts():
     validate_message_template(TEMPLATE)
+
+
+def test_cap_message_short_unchanged():
+    assert cap_message("a\nb", limit=10) == "a\nb"
+
+
+def test_cap_message_cuts_at_line_boundary():
+    msg = "<b>head</b>\n" + "\n".join(f"line{i}: &amp;" for i in range(50))
+    out = cap_message(msg, limit=100)
+    assert len(out) <= 102
+    assert out.endswith("\n…")
+    assert out.startswith("<b>head</b>\n")
+    assert all(line.endswith("&amp;") for line in out.split("\n")[1:-1])
+
+
+def test_cap_message_repeated_placeholder_stays_under_telegram_limit():
+    body, _ = render_message_template("{a}\n" * 400, {"a": "x" * 50})
+    assert len(cap_message("header\n" + body)) <= 4096

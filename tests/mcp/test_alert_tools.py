@@ -791,6 +791,61 @@ async def test_create_alert_with_property_filter(
     assert kwargs["filter_negate"] is True
 
 
+async def test_create_alert_with_message_template(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+    mock_session,
+):
+    aid = uuid.uuid4()
+    obj = _alert_obj(aid, project_a_id)
+    obj.message_template = "who: {photographer}"
+    svc = AsyncMock(return_value=obj)
+    monkeypatch.setattr("app.services.alerts.create_alert", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "create_alert",
+            project_id=str(project_a_id),
+            event_name="purchase",
+            condition="every",
+            message_template="who: {photographer}",
+        )
+    assert result["message_template"] == "who: {photographer}"
+    assert svc.await_args.kwargs["message_template"] == "who: {photographer}"
+
+
+async def test_create_alert_rejects_bad_message_template(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+):
+    svc = AsyncMock()
+    monkeypatch.setattr("app.services.alerts.create_alert", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "create_alert",
+            project_id=str(project_a_id),
+            event_name="purchase",
+            condition="every",
+            message_template="no placeholder",
+        )
+    assert _is_error(result)
+    assert "placeholder" in result[0].text
+    svc.assert_not_awaited()
+
+
 async def test_create_alert_rejects_bad_property_filter(
     fresh_mcp,
     call_tool,

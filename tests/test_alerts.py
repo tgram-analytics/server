@@ -559,6 +559,31 @@ async def test_alert_toggle_changes_active_status(session_factory, singleton_use
         assert alert_after.is_active is False
 
 
+async def test_alert_meta_short_details_use_popup(singleton_user):
+    from app.bot.event_meta_cache import store
+    from app.bot.handlers.alerts import alert_callback
+
+    token = store("plan: free")
+    update, ctx = _make_callback(data=f"alert_meta:{token}")
+    update.callback_query.message.reply_text = AsyncMock()
+    await alert_callback(update, ctx)
+    update.callback_query.answer.assert_awaited_once_with(text="plan: free", show_alert=True)
+    update.callback_query.message.reply_text.assert_not_awaited()
+
+
+async def test_alert_meta_long_details_use_reply_message(singleton_user):
+    from app.bot.event_meta_cache import store
+    from app.bot.handlers.alerts import alert_callback
+
+    long_text = "\n".join(f"key{i}: {'v' * 20}" for i in range(20))
+    token = store(long_text)
+    update, ctx = _make_callback(data=f"alert_meta:{token}")
+    update.callback_query.message.reply_text = AsyncMock()
+    await alert_callback(update, ctx)
+    update.callback_query.message.reply_text.assert_awaited_once_with(long_text)
+    update.callback_query.answer.assert_awaited_once_with()
+
+
 async def test_non_admin_alert_callback_ignored(singleton_user):
     """Unknown callers must NOT have their alert callback dispatched.
 

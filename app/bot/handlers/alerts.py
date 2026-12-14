@@ -214,7 +214,12 @@ async def alert_callback(
 
         token = data[11:]
         text = _get_meta(token)
-        # Telegram caps callback answers at 200 chars; longer text is rejected.
+        # Telegram caps callback answers at 200 chars; longer text goes in a
+        # plain reply message instead of the popup.
+        if text and len(text) > 200 and query.message is not None:
+            await query.answer()
+            await query.message.reply_text(text[:4000])
+            return
         if text and len(text) > 200:
             text = text[:199] + "…"
         await query.answer(

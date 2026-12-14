@@ -342,7 +342,7 @@ def register_alert_tools(mcp: FastMCP) -> None:
         other text is kept as is, line breaks included. A line whose
         placeholders are all missing on the event is dropped. Properties the
         template does not use stay behind the "technical details" button.
-        Example: ``"photographer: {photographer}\n\nspot: {spot}\nprice: {price} {currency}"``.
+        Example: ``"photographer: {photographer}\\n\\nspot: {spot}\\nprice: {price} {currency}"``.
         Max 2000 chars; needs at least one placeholder.
         """
         token = get_access_token()
