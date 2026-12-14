@@ -1457,6 +1457,56 @@ async def test_alert_notification_sent_on_fire(db_session, session_factory, sing
     assert "notify-test.com" in call_kwargs["text"]
 
 
+async def test_alert_notification_uses_message_template(
+    db_session, session_factory, singleton_user
+):
+    """A template picks the shown properties; the rest go behind the details button."""
+    from app.api.ingestion import _run_alert_evaluation
+    from app.bot.event_meta_cache import get as get_meta
+    from app.services.alerts import create_alert
+    from app.services.projects import create_project
+
+    async with session_factory() as session:
+        project, _ = await create_project(
+            session,
+            name="template-test.com",
+            admin_chat_id=ADMIN_ID,
+            owner_user_id=singleton_user.id,
+        )
+        await create_alert(
+            session,
+            project_id=project.id,
+            event_name="album_published",
+            condition=AlertCondition.every,
+            message_template="photographer: {photographer}\n\nspot: {spot}\nmissing: {nope}",
+        )
+        await session.commit()
+        pid = project.id
+
+    mock_bot = MagicMock()
+    mock_bot.send_message = AsyncMock()
+
+    with (
+        patch("app.api.ingestion.get_session_factory", return_value=session_factory),
+        patch("app.bot.setup.get_bot", return_value=mock_bot),
+    ):
+        await _run_alert_evaluation(
+            pid,
+            "album_published",
+            {"photographer": "ann", "spot": "<Reef>", "country": "PT", "plan": "free"},
+        )
+
+    mock_bot.send_message.assert_called_once()
+    kwargs = mock_bot.send_message.call_args[1]
+    assert kwargs["text"].endswith("\nphotographer: ann\n\nspot: &lt;Reef&gt;")
+    assert "country" not in kwargs["text"]
+    rows = kwargs["reply_markup"].inline_keyboard
+    details = rows[0][0]
+    assert details.text == "🔍 Show technical details (2)"
+    hidden = get_meta(details.callback_data.split(":", 1)[1])
+    assert hidden == "country: PT\nplan: free"
+
+
 async def test_alert_notification_message_varies_by_condition(
     db_session, session_factory, singleton_user
 ):

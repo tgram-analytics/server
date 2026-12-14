@@ -22,7 +22,7 @@ bringing the v1 surface (excluding ``whoami``, which is wired inline by
   ``rotate_api_key``.
 - Alerts:
   ``list_alerts``, ``alert_history``, ``create_alert``,
-  ``set_alert_active``, ``delete_alert``.
+  ``set_alert_active``, ``set_alert_template``, ``delete_alert``.
 
 All handlers follow the Phase 4 ``whoami`` pattern: read the access token
 via ``get_access_token()``, run a service call, and return either a JSON-

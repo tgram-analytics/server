@@ -127,7 +127,11 @@ async def _run_alert_evaluation(
     from sqlalchemy import select
 
     from app.bot.setup import get_bot
-    from app.models.alert import AlertCondition, format_alert_filter
+    from app.models.alert import (
+        AlertCondition,
+        format_alert_filter,
+        render_message_template,
+    )
     from app.models.project import Project
     from app.services.alerts import record_delivery
 
@@ -188,7 +192,16 @@ async def _run_alert_evaluation(
                     )
 
                 hidden_lines: list[str] = []
-                if properties:
+                if alert.message_template:
+                    # The template picks what shows; every other property
+                    # goes behind the "technical details" button.
+                    body, used = render_message_template(alert.message_template, properties)
+                    if body:
+                        msg += "\n" + body
+                    for k, v in (properties or {}).items():
+                        if str(k) not in used:
+                            hidden_lines.append(f"{k}: {v}")
+                elif properties:
                     visible_lines: list[str] = []
                     for k, v in properties.items():
                         key_str = str(k)

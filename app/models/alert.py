@@ -1,6 +1,8 @@
 """SQLAlchemy ORM model for the alerts table."""
 
+import html
 import json
+import re
 import uuid
 from datetime import datetime
 from enum import StrEnum
@@ -55,6 +57,9 @@ class Alert(Base):
         default=False,
         server_default=sa.false(),
     )
+    # Optional Telegram message body. ``{key}`` placeholders are replaced
+    # with the event's property values; NULL means "list every property".
+    message_template: Mapped[str | None] = mapped_column(sa.Text, nullable=True)
     is_active: Mapped[bool] = mapped_column(
         sa.Boolean,
         nullable=False,
@@ -128,3 +133,51 @@ def parse_property_filter(spec: str) -> tuple[str, str, bool]:
             f"and value <= {MAX_FILTER_VALUE_LEN} chars"
         )
     return key, value, negate
+
+
+MAX_TEMPLATE_LEN = 2000
+_PLACEHOLDER = re.compile(r"\{([^{}\s]+)\}")
+
+
+def validate_message_template(template: str) -> None:
+    """Raise ``ValueError`` when *template* is too long or has no placeholder."""
+    if len(template) > MAX_TEMPLATE_LEN:
+        raise ValueError(f"message_template must be <= {MAX_TEMPLATE_LEN} chars")
+    if not _PLACEHOLDER.search(template):
+        raise ValueError("message_template needs at least one {property} placeholder")
+
+
+def render_message_template(
+    template: str, properties: dict[str, Any] | None
+) -> tuple[str, set[str]]:
+    """Render an alert template to Telegram HTML.
+
+    Each ``{key}`` is replaced with ``properties[key]`` as text. Literal text
+    and values are HTML-escaped. A line whose placeholders are all missing is
+    dropped, runs of blank lines collapse to one, and leading/trailing blank
+    lines go. Returns ``(html, used_keys)``; ``used_keys`` are the keys the
+    template references, so the caller can show the rest elsewhere.
+    """
+    props = properties or {}
+    used: set[str] = set()
+    out: list[str] = []
+    for line in template.splitlines():
+        keys = _PLACEHOLDER.findall(line)
+        used.update(keys)
+        if keys and all(props.get(k) is None for k in keys):
+            continue
+        parts: list[str] = []
+        pos = 0
+        for m in _PLACEHOLDER.finditer(line):
+            parts.append(html.escape(line[pos : m.start()]))
+            value = props.get(m.group(1))
+            parts.append("" if value is None else html.escape(_prop_as_text(value)))
+            pos = m.end()
+        parts.append(html.escape(line[pos:]))
+        rendered = "".join(parts).rstrip()
+        if not rendered and (not out or not out[-1]):
+            continue
+        out.append(rendered)
+    while out and not out[-1]:
+        out.pop()
+    return "\n".join(out), used

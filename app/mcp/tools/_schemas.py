@@ -308,6 +308,10 @@ class AlertInfo(BaseModel):
         None,
         description="Property filter as 'key=value' or 'key!=value'; null means every event counts.",
     )
+    message_template: str | None = Field(
+        None,
+        description="Telegram message body with {property} placeholders; null lists every property.",
+    )
     counter: int
     is_active: bool
     muted_until: str | None = None

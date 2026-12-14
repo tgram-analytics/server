@@ -39,6 +39,7 @@ def _alert_obj(
         filter_property=None,
         filter_value=None,
         filter_negate=False,
+        message_template=None,
         counter=0,
         is_active=is_active,
         muted_until=None,
@@ -147,6 +148,7 @@ async def test_list_alerts_happy_path(
             "condition": "every_n",
             "threshold_n": 5,
             "property_filter": None,
+            "message_template": None,
             "counter": 0,
             "is_active": True,
             "muted_until": None,
@@ -484,6 +486,85 @@ async def test_set_alert_active_happy_path(
     svc.assert_awaited_once()
     assert svc.await_args.args[1:] == (aid, project_a_id)
     assert svc.await_args.kwargs == {"is_active": False}
+    mock_session.commit.assert_awaited_once()
+
+
+# ── set_alert_template ──────────────────────────────────────────────────────
+
+
+async def test_set_alert_template_rejects_no_placeholder(
+    fresh_mcp, call_tool, set_auth_token, patch_open_session, owned, user_a_id, project_a_id
+):
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "set_alert_template",
+            project_id=str(project_a_id),
+            alert_id=str(uuid.uuid4()),
+            message_template="no placeholders here",
+        )
+    assert _is_error(result)
+    assert "placeholder" in result[0].text
+
+
+async def test_set_alert_template_cross_user(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    not_owned,
+    monkeypatch,
+    project_a_id,
+    user_b_id,
+    mock_session,
+):
+    svc = AsyncMock()
+    monkeypatch.setattr("app.services.alerts.set_alert_template", svc)
+    with set_auth_token(_make_token(user_b_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "set_alert_template",
+            project_id=str(project_a_id),
+            alert_id=str(uuid.uuid4()),
+            message_template="{a}",
+        )
+    assert _is_error(result)
+    svc.assert_not_awaited()
+    mock_session.commit.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("given", "stored"), [("who: {photographer}", "who: {photographer}"), ("", None), (None, None)]
+)
+async def test_set_alert_template_happy_path_and_clear(
+    fresh_mcp,
+    call_tool,
+    set_auth_token,
+    patch_open_session,
+    owned,
+    monkeypatch,
+    project_a_id,
+    user_a_id,
+    mock_session,
+    given,
+    stored,
+):
+    aid = uuid.uuid4()
+    obj = _alert_obj(aid, project_a_id)
+    obj.message_template = stored
+    svc = AsyncMock(return_value=obj)
+    monkeypatch.setattr("app.services.alerts.set_alert_template", svc)
+    with set_auth_token(_make_token(user_a_id)):
+        result = await call_tool(
+            fresh_mcp,
+            "set_alert_template",
+            project_id=str(project_a_id),
+            alert_id=str(aid),
+            message_template=given,
+        )
+    assert result["message_template"] == stored
+    assert svc.await_args.args[1:] == (aid, project_a_id)
+    assert svc.await_args.kwargs == {"message_template": stored}
     mock_session.commit.assert_awaited_once()
 
 

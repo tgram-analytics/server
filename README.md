@@ -292,6 +292,7 @@ alert tools:
 - `create_alert(project_id, event_name, condition, threshold_n=None)` —
   create an alert (`every`, `every_n`, `threshold`).
 - `set_alert_active(project_id, alert_id, is_active)` — pause or resume an alert.
+- `set_alert_template(project_id, alert_id, message_template)` — choose what the Telegram message shows (`{property}` placeholders; empty restores the full list).
 - `delete_alert(project_id, alert_id)` — delete an alert (audited; history kept).
 
 Revoke tokens anytime with `/mcp_token`. Set `MCP_ENABLED=false` to
