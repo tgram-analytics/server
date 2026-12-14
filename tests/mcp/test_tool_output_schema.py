@@ -77,6 +77,7 @@ ALL_TOOLS = [
     "alert_history",
     "create_alert",
     "set_alert_active",
+    "set_alert_template",
     "delete_alert",
 ]
 

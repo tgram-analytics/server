@@ -214,6 +214,9 @@ async def alert_callback(
 
         token = data[11:]
         text = _get_meta(token)
+        # Telegram caps callback answers at 200 chars; longer text is rejected.
+        if text and len(text) > 200:
+            text = text[:199] + "…"
         await query.answer(
             text=text or "Details expired — re-trigger the event to see them.",
             show_alert=True,

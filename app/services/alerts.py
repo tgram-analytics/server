@@ -24,6 +24,7 @@ async def create_alert(
     filter_property: str | None = None,
     filter_value: str | None = None,
     filter_negate: bool = False,
+    message_template: str | None = None,
 ) -> Alert:
     """Create an alert for a project.
 
@@ -41,6 +42,7 @@ async def create_alert(
         filter_property=filter_property or None,
         filter_value=filter_value if filter_property else None,
         filter_negate=bool(filter_property) and filter_negate,
+        message_template=message_template or None,
     )
     session.add(alert)
     await session.flush()
@@ -73,6 +75,26 @@ async def get_alert(
         query = query.where(Alert.project_id == project_id)
     result = await session.execute(query)
     return result.scalar_one_or_none()
+
+
+async def set_alert_template(
+    session: AsyncSession,
+    alert_id: uuid.UUID,
+    project_id: uuid.UUID,
+    *,
+    message_template: str | None,
+) -> Alert | None:
+    """Set (or, with None/empty, clear) an alert's message template.
+
+    Returns the alert, or None if it does not exist on *project_id*.
+    """
+    alert = await get_alert(session, alert_id, project_id)
+    if alert is None:
+        return None
+    alert.message_template = message_template or None
+    await session.flush()
+    await session.refresh(alert)
+    return alert
 
 
 async def delete_alert(

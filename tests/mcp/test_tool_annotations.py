@@ -112,6 +112,12 @@ EXPECTED: dict[str, dict[str, bool]] = {
         "idempotentHint": True,
         "openWorldHint": False,
     },
+    "set_alert_template": {
+        "readOnlyHint": False,
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    },
     # delete_alert is destructive. Clients should prompt the user first.
     "delete_alert": {
         "readOnlyHint": False,

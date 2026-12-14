@@ -39,7 +39,12 @@ from app.mcp.tools._schemas import (
     ListAlertsResult,
 )
 from app.mcp.tools._session import open_session
-from app.models.alert import AlertCondition, format_alert_filter, parse_property_filter
+from app.models.alert import (
+    AlertCondition,
+    format_alert_filter,
+    parse_property_filter,
+    validate_message_template,
+)
 
 logger = logging.getLogger("app.mcp.tools")
 
@@ -94,6 +99,7 @@ def _alert_to_info(alert: Any) -> AlertInfo:
         condition=str(getattr(alert.condition, "value", alert.condition)),
         threshold_n=alert.threshold_n,
         property_filter=format_alert_filter(alert) or None,
+        message_template=alert.message_template,
         counter=alert.counter,
         is_active=alert.is_active,
         muted_until=_iso(alert.muted_until),
@@ -196,6 +202,7 @@ def register_alert_tools(mcp: FastMCP) -> None:
         condition: str,
         threshold_n: int | None = None,
         property_filter: str | None = None,
+        message_template: str | None = None,
     ) -> list[TextContent] | AlertInfo:
         """Create an alert on *project_id*. The user gets a Telegram message when it fires.
 
@@ -212,6 +219,8 @@ def register_alert_tools(mcp: FastMCP) -> None:
         event except those (events without the key also count). Values are
         compared as text. Example: two alerts on ``sale``, one ``every`` with
         ``seller!=big_shop`` and one ``every_n`` (N=5) with ``seller=big_shop``.
+
+        ``message_template`` (optional): see ``set_alert_template``.
         """
         token = get_access_token()
         if token is None or not isinstance(token, MCPAccessToken):
@@ -241,6 +250,12 @@ def register_alert_tools(mcp: FastMCP) -> None:
 
         if body.condition is AlertCondition.every and body.threshold_n is not None:
             return _error("invalid alert: threshold_n must be omitted when condition is 'every'")
+
+        if message_template:
+            try:
+                validate_message_template(message_template)
+            except ValueError as exc:
+                return _error(f"invalid alert: {exc}")
 
         filter_property: str | None = None
         filter_value: str | None = None
@@ -274,6 +289,7 @@ def register_alert_tools(mcp: FastMCP) -> None:
                 filter_property=filter_property,
                 filter_value=filter_value,
                 filter_negate=filter_negate,
+                message_template=message_template,
             )
             await session.commit()
 
@@ -311,6 +327,54 @@ def register_alert_tools(mcp: FastMCP) -> None:
             await session.commit()
 
         logger.info("set alert %s is_active=%s on project_id=%s via mcp", aid, is_active, pid)
+        return _alert_to_info(alert)
+
+    @mcp.tool(title="Set alert message template", annotations=_SET_ACTIVE)
+    async def set_alert_template(
+        project_id: str,
+        alert_id: str,
+        message_template: str | None = None,
+    ) -> list[TextContent] | AlertInfo:
+        """Choose what the alert's Telegram message shows. Empty or null restores the default.
+
+        By default the message lists every event property. A template shows
+        only what you write: ``{key}`` is replaced with ``properties[key]``;
+        other text is kept as is, line breaks included. A line whose
+        placeholders are all missing on the event is dropped. Properties the
+        template does not use stay behind the "technical details" button.
+        Example: ``"photographer: {photographer}\n\nspot: {spot}\nprice: {price} {currency}"``.
+        Max 2000 chars; needs at least one placeholder.
+        """
+        token = get_access_token()
+        if token is None or not isinstance(token, MCPAccessToken):
+            return _not_authenticated()
+        pid = _parse_uuid(project_id)
+        if pid is None:
+            return _error(f"invalid project_id {project_id!r}; must be a UUID")
+        aid = _parse_uuid(alert_id)
+        if aid is None:
+            return _error(f"invalid alert_id {alert_id!r}; must be a UUID")
+        template = message_template or None
+        if template is not None:
+            try:
+                validate_message_template(template)
+            except ValueError as exc:
+                return _error(f"invalid template: {exc}")
+        owner_user_id = uuid.UUID(token.extra["user_id"])
+
+        from app.services.alerts import set_alert_template as svc_set_alert_template
+
+        async with open_session() as session:
+            try:
+                await assert_project_owned_by(session, pid, owner_user_id)
+            except ProjectNotOwnedError:
+                return _not_owned_error(project_id)
+            alert = await svc_set_alert_template(session, aid, pid, message_template=template)
+            if alert is None:
+                return _error(f"alert {alert_id} not found on project {project_id}")
+            await session.commit()
+
+        logger.info("set alert %s template on project_id=%s via mcp", aid, pid)
         return _alert_to_info(alert)
 
     @mcp.tool(title="Delete alert", annotations=_DELETE)
