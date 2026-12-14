@@ -181,3 +181,21 @@ def render_message_template(
     while out and not out[-1]:
         out.pop()
     return "\n".join(out), used
+
+
+TELEGRAM_MESSAGE_LIMIT = 4096
+
+
+def cap_message(msg: str, limit: int = TELEGRAM_MESSAGE_LIMIT - 96) -> str:
+    """Cut a Telegram HTML message to *limit* chars at a line boundary.
+
+    Every line of an alert message is balanced HTML, so cutting between
+    lines never splits a tag or an entity. A message with no line break
+    before *limit* is returned unchanged.
+    """
+    if len(msg) <= limit:
+        return msg
+    cut = msg.rfind("\n", 0, limit)
+    if cut <= 0:
+        return msg
+    return msg[:cut] + "\n…"

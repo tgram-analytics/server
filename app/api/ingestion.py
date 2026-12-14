@@ -129,6 +129,8 @@ async def _run_alert_evaluation(
     from app.bot.setup import get_bot
     from app.models.alert import (
         AlertCondition,
+        _prop_as_text,
+        cap_message,
         format_alert_filter,
         render_message_template,
     )
@@ -200,7 +202,7 @@ async def _run_alert_evaluation(
                         msg += "\n" + body
                     for k, v in (properties or {}).items():
                         if str(k) not in used:
-                            hidden_lines.append(f"{k}: {v}")
+                            hidden_lines.append(f"{k}: {_prop_as_text(v)}")
                 elif properties:
                     visible_lines: list[str] = []
                     for k, v in properties.items():
@@ -251,6 +253,7 @@ async def _run_alert_evaluation(
                 )
                 keyboard = InlineKeyboardMarkup(rows)
 
+                msg = cap_message(msg)
                 delivered = True
                 send_error: str | None = None
                 try:
